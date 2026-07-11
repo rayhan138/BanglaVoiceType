@@ -1,5 +1,7 @@
 # Bangla Voice Typing Keyboard (বাংলা ভয়েস টাইপিং)
 
+![](https://komarev.com/normal-badge/?username=rayhan138-BanglaVoiceType&label=Repository+Views&color=blue)
+
 A ultra-lightweight native Windows desktop application (~2-5MB) that converts spoken Bangla into text and automatically pastes it into **any** active application.
 
 ## ✨ Features
