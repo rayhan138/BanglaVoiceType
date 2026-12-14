@@ -90,6 +90,9 @@ public:
     /// @brief Opens the welcome/onboarding window for first-time users.
     void ShowWelcomeWindow();
 
+    /// @brief Persists that the first-run welcome has been dismissed.
+    void MarkWelcomeShown();
+
     /// @brief Updates the API keys and saves config.
     void UpdateApiKeys(const std::string& groq, const std::string& gemini);
 

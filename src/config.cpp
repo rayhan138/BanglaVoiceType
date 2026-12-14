@@ -303,6 +303,12 @@ void Config::ParseLine(const std::string& line) {
             m_useGemini = false;
         }
     }
+    else if (key == "WELCOME_SHOWN") {
+        std::string lower = value;
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        m_welcomeShown = lower == "true" || lower == "1" || lower == "yes";
+    }
     else if (key == "COMPLETION_SOUND_ENABLED") {
         std::string lower = value;
         std::transform(lower.begin(), lower.end(), lower.begin(),
@@ -337,6 +343,14 @@ void Config::SetGeminiEnabled(bool enable) {
     m_useGemini = enable;
 }
 
+bool Config::HasSeenWelcome() const {
+    return m_welcomeShown;
+}
+
+void Config::SetWelcomeShown(bool shown) {
+    m_welcomeShown = shown;
+}
+
 bool Config::Save() {
     if (m_filePath.empty()) return false;
     if (!WriteCredential(GROQ_CREDENTIAL_TARGET, m_groqApiKey) ||
@@ -352,6 +366,7 @@ bool Config::Save() {
     out << "# API keys are stored separately in Windows Credential Manager.\n\n";
     out << "STT_ENGINE=" << m_sttEngine << "\n";
     out << "USE_GEMINI_API=" << (m_useGemini ? "true" : "false") << "\n";
+    out << "WELCOME_SHOWN=" << (m_welcomeShown ? "true" : "false") << "\n";
     out << "HOTKEY=Alt+X\n";
     out << "AUTO_PASTE=" << (m_autoPaste ? "true" : "false") << "\n";
     out << "COMPLETION_SOUND_ENABLED=" << (m_completionSoundEnabled ? "true" : "false") << "\n";

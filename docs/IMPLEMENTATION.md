@@ -378,6 +378,7 @@ The preferences file uses `KEY=VALUE` entries. Supported values include:
 |-----|---------|
 | `STT_ENGINE` | Default engine preference (`groq`, `google`, `gemini`, or `auto`) |
 | `USE_GEMINI_API` | Use Gemini for Bangla when enabled; otherwise use Google fallback |
+| `WELCOME_SHOWN` | Prevents the optional first-run welcome from appearing again |
 | `HOTKEY` | Legacy hotkey preference; current global shortcuts are `Alt+X` and `Alt+Z` |
 | `AUTO_PASTE` | Whether to paste into the active app or only copy to the clipboard |
 | `COMPLETION_SOUND_ENABLED` | Enable or disable the completion cue |

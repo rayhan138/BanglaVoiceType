@@ -86,6 +86,9 @@ public:
     /// @brief Sets whether Gemini API usage is enabled.
     void SetGeminiEnabled(bool enable);
 
+    bool HasSeenWelcome() const;
+    void SetWelcomeShown(bool shown);
+
     bool IsCompletionSoundEnabled() const;
     int GetCompletionSound() const;
     void SetCompletionSoundEnabled(bool enabled);
@@ -100,6 +103,7 @@ private:
     bool         m_autoPaste  = true;
     std::string  m_sttEngine  = "auto";
     bool         m_useGemini  = true;
+    bool         m_welcomeShown = false;
     bool         m_completionSoundEnabled = true;
     int          m_completionSound = 0;
 
