@@ -89,8 +89,10 @@ echo.
 echo   Output: bin\Release\BanglaVoiceTyping.exe
 echo.
 echo   To run:
-echo     1. Make sure config.txt is in the same folder as the .exe
-echo     2. Double-click BanglaVoiceTyping.exe
-echo     3. Press Alt+X to start/stop recording
+echo     1. Launch BanglaVoiceTyping.exe
+echo     2. Add your API keys in Settings
+echo     3. Press Alt+X to dictate; Alt+Z switches language
+echo.
+echo   To create the installer, run build_installer.bat after building.
 echo.
 pause

@@ -7,4 +7,3 @@
 #define IDR_FONT_INTER_REGULAR  303
 #define IDR_FONT_INTER_BOLD     304
 #define IDR_FONT_INTER_SEMIBOLD 305
-#define IDR_PNG_LOGO            201

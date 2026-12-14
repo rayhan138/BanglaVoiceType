@@ -26,6 +26,7 @@ set(SOURCES
     src/config.cpp
     src/indicator.cpp
     src/updater.cpp
+    src/notification_sound.cpp
 )
 
 set(HEADERS
@@ -37,6 +38,7 @@ set(HEADERS
     src/config.h
     src/wav_utils.h
     src/indicator.h
+    src/notification_sound.h
 )
 
 # ============================================================================
@@ -76,6 +78,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     comctl32        # Common controls
     gdi32           # GDI (device contexts, fonts)
     dwmapi          # Desktop Window Manager (rounded corners)
+    advapi32        # Windows Credential Manager for API keys
 )
 
 # ============================================================================
@@ -111,12 +114,4 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/bin/Release"
 )
 
-# ============================================================================
-# Post-build: Copy config.txt to output directory
-# ============================================================================
-add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_SOURCE_DIR}/config.txt"
-        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/config.txt"
-    COMMENT "Copying config.txt to output directory"
-)
+# User settings and API credentials are created in the per-user profile at runtime.

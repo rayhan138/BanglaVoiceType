@@ -315,34 +315,6 @@ void UI::RemoveTrayIcon() {
 //  Rendering — OnPaint (GDI+)
 // ═══════════════════════════════════════════════════════════════════════════════
 
-static Gdiplus::Image* LoadImageFromResource(HINSTANCE hInst, int resId) {
-    HRSRC hRes = FindResourceW(hInst, MAKEINTRESOURCEW(resId), RT_RCDATA);
-    if (!hRes) return nullptr;
-
-    HGLOBAL hGlobal = LoadResource(hInst, hRes);
-    if (!hGlobal) return nullptr;
-
-    void* pData = LockResource(hGlobal);
-    DWORD size = SizeofResource(hInst, hRes);
-
-    HGLOBAL hBuffer = GlobalAlloc(GMEM_MOVEABLE, size);
-    if (!hBuffer) return nullptr;
-
-    void* pBuffer = GlobalLock(hBuffer);
-    if (pBuffer) {
-        CopyMemory(pBuffer, pData, size);
-        GlobalUnlock(hBuffer);
-    }
-
-    IStream* pStream = nullptr;
-    if (CreateStreamOnHGlobal(hBuffer, TRUE, &pStream) == S_OK) {
-        Gdiplus::Image* pImage = Gdiplus::Image::FromStream(pStream);
-        pStream->Release();
-        return pImage;
-    }
-    GlobalFree(hBuffer);
-    return nullptr;
-}
 
 void UI::OnPaint(HDC hdc) {
     Gdiplus::Graphics graphics(hdc);
@@ -364,9 +336,9 @@ void UI::OnPaint(HDC hdc) {
 
     // ── 2. Top-left Logo + Title ────────────────────────────────────────
     {
-        std::unique_ptr<Gdiplus::Image> logo(LoadImageFromResource(m_hInstance, IDR_PNG_LOGO));
+        HICON logo = LoadIconW(m_hInstance, MAKEINTRESOURCEW(IDI_APPICON));
         if (logo) {
-            graphics.DrawImage(logo.get(), 18, 14, 28, 28);
+            DrawIconEx(hdc, 18, 14, logo, 28, 28, 0, nullptr, DI_NORMAL);
         }
 
         Gdiplus::FontFamily bnFam(L"Hind Siliguri");
@@ -546,78 +518,85 @@ void UI::OnPaint(HDC hdc) {
 
     // ── 6. Main heading + subheading ────────────────────────────────────
     {
-        Gdiplus::FontFamily bnFam(L"Hind Siliguri");
         Gdiplus::StringFormat fmt;
         fmt.SetAlignment(Gdiplus::StringAlignmentCenter);
 
         if (m_currentState == 3 && !m_resultText.empty()) {
-            // Show result text
-            Gdiplus::Font resFont(&bnFam, 12.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
-            Gdiplus::SolidBrush resBrush(Gdiplus::Color(255, 30, 40, 55));
+            Gdiplus::FontFamily resultFamily(m_languageMode == 0 ? L"Hind Siliguri" : L"Inter");
+            Gdiplus::Font resultFont(&resultFamily, 12.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
+            Gdiplus::SolidBrush resultBrush(Gdiplus::Color(255, 30, 40, 55));
             fmt.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
-            graphics.DrawString(m_resultText.c_str(), -1, &resFont,
-                Gdiplus::RectF(20.0f, 180.0f, static_cast<Gdiplus::REAL>(WINDOW_WIDTH - 40), 35.0f), &fmt, &resBrush);
+            graphics.DrawString(m_resultText.c_str(), -1, &resultFont,
+                Gdiplus::RectF(20.0f, 180.0f, static_cast<Gdiplus::REAL>(WINDOW_WIDTH - 40), 35.0f), &fmt, &resultBrush);
         } else {
-            // Main heading
-            Gdiplus::Font mainFont(&bnFam, 17.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
+            Gdiplus::FontFamily headingFamily(m_languageMode == 0 ? L"Hind Siliguri" : L"Inter");
+            Gdiplus::Font mainFont(&headingFamily, 17.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
             Gdiplus::SolidBrush mainBrush(Gdiplus::Color(255, 25, 30, 45));
             std::wstring mainText;
-            if (m_currentState == 1) mainText = L"\x09B6\x09C1\x09A8\x099B\x09BF...";
-            else if (m_currentState == 2) mainText = L"\x09AA\x09CD\x09B0\x0995\x09CD\x09B0\x09BF\x09DF\x09BE\x0995\x09B0\x09A3 \x099A\x09B2\x099B\x09C7...";
-            else mainText = L"\x0995\x09A5\x09BE \x09AC\x09B2\x09C1\x09A8, \x099F\x09BE\x0987\x09AA\x09BF\x0982 \x09B9\x09AC\x09C7";
+            if (m_languageMode == 1) {
+                if (m_currentState == 1) mainText = L"Listening...";
+                else if (m_currentState == 2) mainText = L"Transcribing...";
+                else mainText = L"Speak naturally, type instantly";
+            } else {
+                if (m_currentState == 1) mainText = L"\x09B6\x09C1\x09A8\x099B\x09BF...";
+                else if (m_currentState == 2) mainText = L"\x09AA\x09CD\x09B0\x0995\x09CD\x09B0\x09BF\x09DF\x09BE\x0995\x09B0\x09A3 \x099A\x09B2\x099B\x09C7...";
+                else mainText = L"\x0995\x09A5\x09BE \x09AC\x09B2\x09C1\x09A8, \x099F\x09BE\x0987\x09AA\x09BF\x0982 \x09B9\x09AC\x09C7";
+            }
             graphics.DrawString(mainText.c_str(), -1, &mainFont,
                 Gdiplus::RectF(0.0f, 180.0f, static_cast<Gdiplus::REAL>(WINDOW_WIDTH), 35.0f), &fmt, &mainBrush);
         }
 
-        // Subheading
-        Gdiplus::Font subFont(&bnFam, 9.5f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
-        Gdiplus::SolidBrush subBrush(Gdiplus::Color(255, 140, 150, 160));
-        graphics.DrawString(L"\x09AC\x09BE\x0982\x09B2\x09BE\x09DF \x09AD\x09DF\x09C7\x09B8 \x099F\x09BE\x0987\x09AA\x09BF\x0982 \x098F\x0996\x09A8 \x0986\x09B0\x0993 \x09B8\x09B9\x099C", -1, &subFont,
+        Gdiplus::FontFamily subtitleFamily(m_languageMode == 0 ? L"Hind Siliguri" : L"Inter");
+        Gdiplus::Font subFont(&subtitleFamily, 9.5f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
+        Gdiplus::SolidBrush subBrush(Gdiplus::Color(255, 110, 120, 140));
+        const wchar_t* subtitle = m_languageMode == 0
+            ? L"\x09AC\x09BE\x0982\x09B2\x09BE\x09DF \x09AD\x09DF\x09C7\x09B8 \x099F\x09BE\x0987\x09AA\x09BF\x0982 \x098F\x0996\x09A8 \x0986\x09B0\x0993 \x09B8\x09B9\x099C"
+            : L"Your words appear directly in the active app.";
+        graphics.DrawString(subtitle, -1, &subFont,
             Gdiplus::RectF(0.0f, 212.0f, static_cast<Gdiplus::REAL>(WINDOW_WIDTH), 20.0f), &fmt, &subBrush);
     }
 
-    // ── 7. Shortcut pill ────────────────────────────────────────────────
+    // ── 7. Hotkey chips ──────────────────────────────────────────────────
     {
-        int pw = 160, ph = 28;
-        int px = WINDOW_WIDTH / 2 - pw / 2;
-        int py = 242;
+        Gdiplus::FontFamily textFamily(L"Inter");
+        Gdiplus::Font keyFont(&textFamily, 8.5f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
+        Gdiplus::Font actionFont(&textFamily, 8.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
+        Gdiplus::SolidBrush keyBrush(Gdiplus::Color(255, 48, 100, 190));
+        Gdiplus::SolidBrush actionBrush(Gdiplus::Color(255, 80, 90, 110));
+        Gdiplus::Pen borderPen(Gdiplus::Color(255, 225, 230, 239), 1.0f);
+        Gdiplus::StringFormat centered;
+        centered.SetLineAlignment(Gdiplus::StringAlignmentCenter);
 
-        Gdiplus::GraphicsPath pill;
-        int R = ph / 2;
-        pill.AddArc(px, py, R*2, R*2, 180, 90);
-        pill.AddArc(px + pw - R*2, py, R*2, R*2, 270, 90);
-        pill.AddArc(px + pw - R*2, py + ph - R*2, R*2, R*2, 0, 90);
-        pill.AddArc(px, py + ph - R*2, R*2, R*2, 90, 90);
-        pill.CloseFigure();
+        auto drawChip = [&](int x, const wchar_t* key, const wchar_t* action) {
+            constexpr int y = 242;
+            constexpr int width = 164;
+            constexpr int height = 28;
+            constexpr int radius = height / 2;
+            Gdiplus::GraphicsPath pill;
+            pill.AddArc(x, y, radius * 2, radius * 2, 180, 90);
+            pill.AddArc(x + width - radius * 2, y, radius * 2, radius * 2, 270, 90);
+            pill.AddArc(x + width - radius * 2, y + height - radius * 2,
+                        radius * 2, radius * 2, 0, 90);
+            pill.AddArc(x, y + height - radius * 2, radius * 2, radius * 2, 90, 90);
+            pill.CloseFigure();
+            Gdiplus::SolidBrush fill(Gdiplus::Color(255, 248, 250, 253));
+            graphics.FillPath(&fill, &pill);
+            graphics.DrawPath(&borderPen, &pill);
+            graphics.DrawString(key, -1, &keyFont,
+                Gdiplus::RectF(static_cast<Gdiplus::REAL>(x + 10), static_cast<Gdiplus::REAL>(y), 56.0f, static_cast<Gdiplus::REAL>(height)),
+                &centered, &keyBrush);
+            graphics.DrawString(action, -1, &actionFont,
+                Gdiplus::RectF(static_cast<Gdiplus::REAL>(x + 65), static_cast<Gdiplus::REAL>(y), 90.0f, static_cast<Gdiplus::REAL>(height)),
+                &centered, &actionBrush);
+        };
 
-        Gdiplus::Pen borderPen(Gdiplus::Color(255, 220, 225, 235), 1.2f);
-        graphics.DrawPath(&borderPen, &pill);
-
-        // Keyboard icon
-        Gdiplus::FontFamily iconFam(L"Segoe Fluent Icons");
-        Gdiplus::Font iconFont(&iconFam, 11.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
-        Gdiplus::SolidBrush iconBrush(Gdiplus::Color(255, 80, 85, 95));
-        Gdiplus::StringFormat cfmt;
-        cfmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-        Gdiplus::RectF iconR(static_cast<Gdiplus::REAL>(px + 12), static_cast<Gdiplus::REAL>(py), 20.0f, static_cast<Gdiplus::REAL>(ph));
-        graphics.DrawString(L"\xE765", -1, &iconFont, iconR, &cfmt, &iconBrush);
-
-        // "Press" text
-        Gdiplus::FontFamily textFam(L"Inter");
-        Gdiplus::Font textFont(&textFam, 9.5f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
-        Gdiplus::SolidBrush textBrush(Gdiplus::Color(255, 80, 85, 95));
-        Gdiplus::RectF pressR(static_cast<Gdiplus::REAL>(px + 36), static_cast<Gdiplus::REAL>(py), 40.0f, static_cast<Gdiplus::REAL>(ph));
-        graphics.DrawString(L"Press", -1, &textFont, pressR, &cfmt, &textBrush);
-
-        // "Alt + X" in blue bold
-        Gdiplus::Font boldFont(&textFam, 9.5f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
-        Gdiplus::SolidBrush blueBrush(Gdiplus::Color(255, 0, 102, 255));
-        Gdiplus::RectF altR(static_cast<Gdiplus::REAL>(px + 78), static_cast<Gdiplus::REAL>(py), 70.0f, static_cast<Gdiplus::REAL>(ph));
-        graphics.DrawString(L"Alt + X", -1, &boldFont, altR, &cfmt, &blueBrush);
+        drawChip(48, L"Alt+X", L"Dictate");
+        drawChip(228, L"Alt+Z", L"Switch language");
     }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+
 //  WndProc — static
 // ═══════════════════════════════════════════════════════════════════════════════
 

@@ -96,6 +96,8 @@ public:
     /// @brief Sets whether Gemini is enabled and saves config.
     void SetGeminiEnabled(bool enable);
 
+    void UpdateCompletionSoundSettings(bool enabled, int preset);
+
     // ─── Accessors ───────────────────────────────────────────────────────
 
     /// @brief Returns the HWND of the main UI window.

@@ -15,8 +15,6 @@ IDR_FONT_INTER_REGULAR  RCDATA "../fonts/Inter-Regular.ttf"
 IDR_FONT_INTER_BOLD     RCDATA "../fonts/Inter-Bold.ttf"
 IDR_FONT_INTER_SEMIBOLD RCDATA "../fonts/Inter-SemiBold.ttf"
 
-// Embedded Logo
-IDR_PNG_LOGO            RCDATA "../voice bangla.png"
 
 // Version Information
 VS_VERSION_INFO VERSIONINFO

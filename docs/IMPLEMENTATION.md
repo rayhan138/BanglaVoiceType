@@ -370,40 +370,20 @@ The application registers a system-wide hotkey using the Win32 `RegisterHotKey` 
 
 ## 8. Configuration
 
-The application reads configuration from `config.txt` in the same directory as the `.exe`.
+Non-secret preferences are stored in `%LOCALAPPDATA%\\BanglaVoiceTyping\\config.txt`. Groq and Gemini API keys are stored in the current Windows user's Credential Manager and are never written to that file.
 
-#### Config File Format
+The preferences file uses `KEY=VALUE` entries. Supported values include:
 
-```ini
-# Bangla Voice Typing Keyboard Configuration
-# Place this file in the same directory as BanglaVoiceTyping.exe
+| Key | Purpose |
+|-----|---------|
+| `STT_ENGINE` | Default engine preference (`groq`, `google`, `gemini`, or `auto`) |
+| `USE_GEMINI_API` | Use Gemini for Bangla when enabled; otherwise use Google fallback |
+| `HOTKEY` | Legacy hotkey preference; current global shortcuts are `Alt+X` and `Alt+Z` |
+| `AUTO_PASTE` | Whether to paste into the active app or only copy to the clipboard |
+| `COMPLETION_SOUND_ENABLED` | Enable or disable the completion cue |
+| `COMPLETION_SOUND` | Cue preset index (`0` to `2`) |
 
-# Groq API Key (required for best accuracy)
-# Get your free key at: https://console.groq.com
-GROQ_API_KEY=gsk_your_api_key_here
-
-# Hotkey (optional, default: Alt+X)
-# Format: MODIFIER+KEY
-# Modifiers: Alt, Ctrl, Shift, Win
-# HOTKEY=Alt+X
-
-# Auto-paste (optional, default: true)
-# Set to false to only copy to clipboard without auto-pasting
-# AUTO_PASTE=true
-
-# STT Engine (optional, default: groq)
-# Options: groq, google, auto (try groq first, fallback to google)
-# STT_ENGINE=auto
-```
-
-#### Config Parsing Rules
-
-1. Lines starting with `#` are comments
-2. Empty lines are ignored
-3. Format: `KEY=VALUE` (no spaces around `=`)
-4. Keys are case-insensitive
-5. Values are trimmed of leading/trailing whitespace
-6. Missing `config.txt` → use defaults (Google STT only, Alt+X hotkey)
+A missing preferences file is normal on first launch. The application creates it when settings are saved.
 
 ---
 
@@ -430,9 +410,9 @@ GROQ_API_KEY=gsk_your_api_key_here
 
 | Concern | Mitigation |
 |---------|------------|
-| **API key storage** | Stored in local `config.txt` file (not hardcoded in binary) |
-| **API key in memory** | Loaded once at startup, stored in `std::wstring` (cleared on exit) |
-| **Audio data** | Sent to Groq/Google servers via HTTPS (TLS 1.2+) |
+| **API key storage** | Windows Credential Manager; keys are not written to the preferences file or hardcoded in the binary |
+| **API key in memory** | Loaded for API requests and retained in process memory while the app runs |
+| **Audio data** | Sent to the selected Groq, Gemini, or Google service over HTTPS |
 | **Audio on disk** | Audio is **never written to disk** — processed entirely in memory |
 | **Clipboard** | Previous clipboard content is saved and restored after paste |
 | **Network** | All API calls use HTTPS via WinHTTP (certificate validation enabled) |

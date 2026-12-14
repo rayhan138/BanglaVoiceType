@@ -28,7 +28,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
             MessageBoxW(nullptr, L"Failed to register hotkey Alt+X. It might be in use by another application.", L"Warning", MB_ICONWARNING | MB_OK);
         }
 
-        // Register global hotkey Alt+Z (VK_Z = 0x5A, MOD_ALT = 2) for language toggle
+        // Register global hotkey Alt+Z (hotkey ID 2, VK_Z = 0x5A) for language toggle
         if (!RegisterHotKey(nullptr, 2, MOD_ALT | MOD_NOREPEAT, 0x5A)) {
             MessageBoxW(nullptr, L"Failed to register hotkey Alt+Z. It might be in use by another application.", L"Warning", MB_ICONWARNING | MB_OK);
         }

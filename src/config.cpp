@@ -1,9 +1,7 @@
 /// @file config.cpp
-/// @brief Implementation of the Config class for loading application settings.
-/// @details Reads a plain-text configuration file (config.txt) and populates
-///          the Config object with parsed key-value pairs. Handles comments,
-///          empty lines, whitespace trimming, and provides sensible defaults
-///          for any missing keys.
+/// @brief Loads per-user preferences and securely stored API credentials.
+/// @details Preferences use a key-value file under Local AppData. API keys are
+///          kept in Windows Credential Manager and are never written to that file.
 
 #include "config.h"
 
@@ -11,6 +9,7 @@
 #include <string>
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 
 #ifndef UNICODE
 #define UNICODE
@@ -20,96 +19,130 @@
 #endif
 
 #include <Windows.h>
+#include <wincred.h>
 
-/// @brief Loads configuration from a plain-text file.
-/// @param filePath Absolute path to the config file (e.g. "D:\...\config.txt").
-/// @return true if the file was opened and parsed successfully, false otherwise.
+namespace {
+constexpr wchar_t GROQ_CREDENTIAL_TARGET[] = L"BanglaVoiceTyping/GroqApiKey";
+constexpr wchar_t GEMINI_CREDENTIAL_TARGET[] = L"BanglaVoiceTyping/GeminiApiKey";
+
+bool ReadCredential(const wchar_t* target, std::string& value) {
+    PCREDENTIALW credential = nullptr;
+    if (!CredReadW(target, CRED_TYPE_GENERIC, 0, &credential)) {
+        return false;
+    }
+
+    if (credential->CredentialBlob && credential->CredentialBlobSize > 0) {
+        const char* bytes = reinterpret_cast<const char*>(credential->CredentialBlob);
+        value.assign(bytes, credential->CredentialBlobSize);
+    } else {
+        value.clear();
+    }
+    CredFree(credential);
+    return true;
+}
+
+bool WriteCredential(const wchar_t* target, const std::string& value) {
+    if (value.empty()) {
+        if (CredDeleteW(target, CRED_TYPE_GENERIC, 0)) {
+            return true;
+        }
+        return GetLastError() == ERROR_NOT_FOUND;
+    }
+
+    CREDENTIALW credential = {};
+    credential.Type = CRED_TYPE_GENERIC;
+    credential.TargetName = const_cast<LPWSTR>(target);
+    credential.CredentialBlobSize = static_cast<DWORD>(value.size());
+    credential.CredentialBlob = reinterpret_cast<LPBYTE>(
+        const_cast<char*>(value.data()));
+    credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
+    credential.UserName = const_cast<LPWSTR>(L"API key");
+    return CredWriteW(&credential, 0) != FALSE;
+}
+}
+
+/// @brief Loads preferences and API keys from their user-scoped stores.
+/// @param filePath Absolute path to the preferences file.
+/// @return true if preferences or credentials were loaded, false otherwise.
 /// @note This method should be called from the main thread during app startup.
 ///       Missing keys retain their default values. A missing file is logged
 ///       but not treated as a fatal error — the app will use defaults.
 bool Config::LoadFromFile(const std::wstring& filePath) {
-    // Open with narrow stream — config values are ASCII / UTF-8
-    std::ifstream file;
-
-    // Convert wide path to narrow for std::ifstream on MSVC
-    // MSVC extension: std::ifstream accepts wstring/wchar_t* paths
     m_filePath = filePath;
-    file.open(filePath);
-    if (!file.is_open()) {
-        OutputDebugStringW(L"[Config] WARNING: Could not open config file: ");
-        OutputDebugStringW(filePath.c_str());
-        OutputDebugStringW(L"\n");
-        return false;
-    }
+    std::ifstream file(filePath);
+    bool loadedFile = file.is_open();
 
-    std::string line;
-    int lineNumber = 0;
-
-    while (std::getline(file, line)) {
-        ++lineNumber;
-
-        // Remove BOM if present on the first line
-        if (lineNumber == 1 && line.size() >= 3 &&
-            static_cast<unsigned char>(line[0]) == 0xEF &&
-            static_cast<unsigned char>(line[1]) == 0xBB &&
-            static_cast<unsigned char>(line[2]) == 0xBF) {
-            line = line.substr(3);
-        }
-
-        // Trim whitespace
-        line = Trim(line);
-
-        // Skip empty lines and comments
-        if (line.empty() || line[0] == '#') {
-            continue;
-        }
-
-        ParseLine(line);
-    }
-
-    file.close();
-
-    OutputDebugStringW(L"[Config] Configuration loaded successfully.\n");
-
-    // Log a summary of what was loaded
-    if (HasGroqApiKey()) {
-        OutputDebugStringW(L"[Config]   Groq API Key: (set)\n");
+    if (!loadedFile) {
+        OutputDebugStringW(L"[Config] No settings file found yet; using defaults.\n");
     } else {
-        OutputDebugStringW(L"[Config]   Groq API Key: (not set or invalid)\n");
+        std::string line;
+        int lineNumber = 0;
+
+        while (std::getline(file, line)) {
+            ++lineNumber;
+            if (lineNumber == 1 && line.size() >= 3 &&
+                static_cast<unsigned char>(line[0]) == 0xEF &&
+                static_cast<unsigned char>(line[1]) == 0xBB &&
+                static_cast<unsigned char>(line[2]) == 0xBF) {
+                line = line.substr(3);
+            }
+
+            line = Trim(line);
+            if (!line.empty() && line[0] != '#') {
+                ParseLine(line);
+            }
+        }
     }
 
-    std::wstring engineW(m_sttEngine.begin(), m_sttEngine.end());
-    OutputDebugStringW((L"[Config]   STT Engine: " + engineW + L"\n").c_str());
-    OutputDebugStringW((L"[Config]   Hotkey: " + m_hotkey + L"\n").c_str());
-    OutputDebugStringW(m_autoPaste
-        ? L"[Config]   Auto-Paste: enabled\n"
-        : L"[Config]   Auto-Paste: disabled\n");
+    const bool hasStoredGroq = ReadCredential(GROQ_CREDENTIAL_TARGET, m_groqApiKey);
+    const bool hasStoredGemini = ReadCredential(GEMINI_CREDENTIAL_TARGET, m_geminiApiKey);
 
-    return true;
+    // Migrate legacy plaintext keys from config.txt into Windows Credential Manager.
+    bool migratedLegacyKeys = false;
+    if (!hasStoredGroq && !m_groqApiKey.empty()) {
+        migratedLegacyKeys |= WriteCredential(GROQ_CREDENTIAL_TARGET, m_groqApiKey);
+    }
+    if (!hasStoredGemini && !m_geminiApiKey.empty()) {
+        migratedLegacyKeys |= WriteCredential(GEMINI_CREDENTIAL_TARGET, m_geminiApiKey);
+    }
+    if (migratedLegacyKeys) {
+        Save();
+    }
+
+    OutputDebugStringW(L"[Config] Settings loaded. API key values are not logged.\n");
+    return loadedFile || hasStoredGroq || hasStoredGemini;
 }
 
-/// @brief Gets the default path to config.txt alongside the executable.
-/// @return Absolute path to config.txt in the same directory as the .exe.
-/// @note Uses GetModuleFileNameW to locate the executable directory.
-///       Thread-safe — can be called from any thread.
+/// @brief Gets the default per-user preferences path.
+/// @return Absolute path under the current user's Local AppData directory.
 std::wstring Config::GetDefaultConfigPath() {
-    wchar_t exePath[MAX_PATH] = { 0 };
-    DWORD length = GetModuleFileNameW(NULL, exePath, MAX_PATH);
+    wchar_t localAppData[MAX_PATH] = {};
+    const DWORD length = GetEnvironmentVariableW(
+        L"LOCALAPPDATA", localAppData, static_cast<DWORD>(std::size(localAppData)));
 
-    if (length == 0 || length >= MAX_PATH) {
-        OutputDebugStringW(L"[Config] ERROR: GetModuleFileNameW failed.\n");
-        return L"config.txt";  // Fallback to relative path
+    if (length > 0 && length < std::size(localAppData)) {
+        std::wstring directory(localAppData, length);
+        directory += L"\\BanglaVoiceTyping";
+        if (!CreateDirectoryW(directory.c_str(), nullptr) &&
+            GetLastError() != ERROR_ALREADY_EXISTS) {
+            OutputDebugStringW(L"[Config] Could not create the per-user settings folder.\n");
+        }
+        return directory + L"\\config.txt";
     }
 
-    // Find the last backslash to get the directory portion
-    std::wstring path(exePath, length);
-    size_t lastSlash = path.find_last_of(L"\\/");
+    OutputDebugStringW(L"[Config] LOCALAPPDATA unavailable; falling back beside the executable.\n");
+    wchar_t exePath[MAX_PATH] = {};
+    const DWORD exeLength = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    if (exeLength == 0 || exeLength >= MAX_PATH) {
+        return L"config.txt";
+    }
+
+    std::wstring path(exePath, exeLength);
+    const size_t lastSlash = path.find_last_of(L"\\/");
     if (lastSlash != std::wstring::npos) {
-        path = path.substr(0, lastSlash + 1);
+        path.resize(lastSlash + 1);
     }
-
-    path += L"config.txt";
-    return path;
+    return path + L"config.txt";
 }
 
 // --- Accessors ---
@@ -158,6 +191,24 @@ std::string Config::GetGeminiApiKey() const {
 /// @return true if the API key is non-empty.
 bool Config::HasGeminiApiKey() const {
     return !m_geminiApiKey.empty();
+}
+
+bool Config::IsCompletionSoundEnabled() const {
+    return m_completionSoundEnabled;
+}
+
+int Config::GetCompletionSound() const {
+    return m_completionSound;
+}
+
+void Config::SetCompletionSoundEnabled(bool enabled) {
+    m_completionSoundEnabled = enabled;
+}
+
+void Config::SetCompletionSound(int preset) {
+    if (preset >= 0 && preset < 3) {
+        m_completionSound = preset;
+    }
 }
 
 // --- Private Helpers ---
@@ -252,6 +303,21 @@ void Config::ParseLine(const std::string& line) {
             m_useGemini = false;
         }
     }
+    else if (key == "COMPLETION_SOUND_ENABLED") {
+        std::string lower = value;
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (lower == "true" || lower == "1" || lower == "yes") {
+            m_completionSoundEnabled = true;
+        } else if (lower == "false" || lower == "0" || lower == "no") {
+            m_completionSoundEnabled = false;
+        }
+    }
+    else if (key == "COMPLETION_SOUND") {
+        if (value == "0" || value == "1" || value == "2") {
+            m_completionSound = value[0] - '0';
+        }
+    }
     // Unrecognized keys are silently ignored for forward-compatibility
 }
 
@@ -273,30 +339,23 @@ void Config::SetGeminiEnabled(bool enable) {
 
 bool Config::Save() {
     if (m_filePath.empty()) return false;
+    if (!WriteCredential(GROQ_CREDENTIAL_TARGET, m_groqApiKey) ||
+        !WriteCredential(GEMINI_CREDENTIAL_TARGET, m_geminiApiKey)) {
+        OutputDebugStringW(L"[Config] Could not save API keys to Windows Credential Manager.\n");
+        return false;
+    }
 
     std::ofstream out(m_filePath);
     if (!out.is_open()) return false;
 
-    out << "# Bangla Voice Typing Keyboard Configuration\n\n";
-
-    out << "# STT Engine (default: auto)\n";
-    out << "# Options: gemini, groq, google, auto\n";
-    out << "STT_ENGINE=" << m_sttEngine << "\n\n";
-
-    out << "# Groq API Key\n";
-    out << "GROQ_API_KEY=" << m_groqApiKey << "\n\n";
-
-    out << "# Google AI Studio (Gemini) API Key\n";
-    out << "GEMINI_API_KEY=" << m_geminiApiKey << "\n\n";
-
-    out << "# Use Gemini API key for Bangla (true) or fallback to Google Web Speech API (false)\n";
-    out << "USE_GEMINI_API=" << (m_useGemini ? "true" : "false") << "\n\n";
-
-    out << "# Global Hotkey to start/stop recording\n";
-    out << "HOTKEY=Alt+X\n\n";
-
-    out << "# Auto Paste (true/false)\n";
+    out << "# Bangla Voice Typing Keyboard preferences\n";
+    out << "# API keys are stored separately in Windows Credential Manager.\n\n";
+    out << "STT_ENGINE=" << m_sttEngine << "\n";
+    out << "USE_GEMINI_API=" << (m_useGemini ? "true" : "false") << "\n";
+    out << "HOTKEY=Alt+X\n";
     out << "AUTO_PASTE=" << (m_autoPaste ? "true" : "false") << "\n";
+    out << "COMPLETION_SOUND_ENABLED=" << (m_completionSoundEnabled ? "true" : "false") << "\n";
+    out << "COMPLETION_SOUND=" << m_completionSound << "\n";
 
-    return true;
+    return out.good();
 }

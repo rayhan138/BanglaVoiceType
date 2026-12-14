@@ -49,19 +49,24 @@ bool Paster::PasteText(const std::wstring& text) {
         return false;
     }
 
-    // Step 3: Brief delay to ensure clipboard is ready
-    Sleep(200);
+    // SetClipboardData is committed before SetClipboardText returns, so no
+    // pre-paste delay is needed.
 
-    // Step 4: Simulate Ctrl+V to paste into the active window
-    SimulateCtrlV();
+    // Step 3: Simulate a Ctrl+V keystroke to paste into the active window
+    const bool pasteSent = SimulateCtrlV();
 
-    // Step 5: Brief delay to let the target application process the paste
+    // Step 4: Give the target app a short time to read the clipboard before restoring it.
     Sleep(100);
 
-    // Step 6: Restore the user's original clipboard content
+    // Step 5: Restore the user's original clipboard content
     RestoreClipboard();
 
-    OutputDebugStringW(L"[Paster] Text pasted successfully via Ctrl+V.\n");
+    if (!pasteSent) {
+        OutputDebugStringW(L"[Paster] ERROR: Paste keystroke was not accepted.\n");
+        return false;
+    }
+
+    OutputDebugStringW(L"[Paster] Paste keystroke sent successfully.\n");
     return true;
 }
 
@@ -162,7 +167,7 @@ bool Paster::SetClipboardText(const std::wstring& text) {
 /// @brief Simulates a Ctrl+V keystroke via the SendInput API.
 /// @note Constructs 4 INPUT events: Ctrl down, V down, V up, Ctrl up.
 ///       The foreground window receives the synthesized keystrokes.
-void Paster::SimulateCtrlV() {
+bool Paster::SimulateCtrlV() {
     INPUT inputs[4] = {};
 
     // --- Key Down: Left Ctrl ---
@@ -202,7 +207,9 @@ void Paster::SimulateCtrlV() {
         wchar_t msg[128];
         swprintf_s(msg, L"[Paster]   SendInput error code: %lu, events sent: %u\n", error, sent);
         OutputDebugStringW(msg);
+        return false;
     }
+    return true;
 }
 
 /// @brief Saves the current clipboard text content for later restoration.

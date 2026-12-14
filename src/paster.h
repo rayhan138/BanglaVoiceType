@@ -85,9 +85,8 @@ private:
     bool SetClipboardText(const std::wstring& text);
 
     /// @brief Simulates a Ctrl+V keystroke via SendInput.
-    /// @note Uses KEYEVENTF_EXTENDEDKEY flags as needed. The foreground
-    ///       window will receive the paste command.
-    void SimulateCtrlV();
+    /// @return true when all keyboard events were accepted by Windows.
+    bool SimulateCtrlV();
 
     /// @brief Saves the current clipboard text content for later restoration.
     /// @return true if clipboard text was successfully saved.

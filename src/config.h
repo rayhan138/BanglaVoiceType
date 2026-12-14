@@ -11,7 +11,8 @@
 /// @class Config
 /// @brief Loads and provides access to application configuration settings.
 ///
-/// Configuration is read from a simple key=value text file (config.txt).
+/// Non-secret preferences are read from a key=value file under the user's
+/// Local AppData folder. API keys are stored in Windows Credential Manager.
 /// Lines starting with '#' are treated as comments. Empty lines are ignored.
 ///
 /// @par Supported Keys:
@@ -35,8 +36,8 @@ public:
     ///       — the app will run with defaults (Google STT, Alt+X hotkey).
     bool LoadFromFile(const std::wstring& filePath);
 
-    /// @brief Gets the path to the config file next to the executable.
-    /// @return Absolute path to config.txt in the exe directory.
+    /// @brief Gets the per-user settings path under Local AppData.
+    /// @return Absolute path to the user's preferences file.
     static std::wstring GetDefaultConfigPath();
 
     // --- Accessors ---
@@ -75,7 +76,7 @@ public:
     /// @brief Sets the Gemini API key in memory.
     void SetGeminiApiKey(const std::string& key);
 
-    /// @brief Saves the current configuration to config.txt.
+    /// @brief Saves preferences and API keys to their user-scoped stores.
     /// @return true if successful, false otherwise.
     bool Save();
 
@@ -84,6 +85,11 @@ public:
 
     /// @brief Sets whether Gemini API usage is enabled.
     void SetGeminiEnabled(bool enable);
+
+    bool IsCompletionSoundEnabled() const;
+    int GetCompletionSound() const;
+    void SetCompletionSoundEnabled(bool enabled);
+    void SetCompletionSound(int preset);
 
 private:
     // --- Configuration Values ---
@@ -94,6 +100,8 @@ private:
     bool         m_autoPaste  = true;
     std::string  m_sttEngine  = "auto";
     bool         m_useGemini  = true;
+    bool         m_completionSoundEnabled = true;
+    int          m_completionSound = 0;
 
     // --- Parsing Helpers ---
     /// @brief Trims leading and trailing whitespace from a string.

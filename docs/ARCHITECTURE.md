@@ -34,58 +34,40 @@
 ## 1. Project Structure
 
 ```
-d:\Bangla Voice Typing keyboard\
-│
-├── 📄 CMakeLists.txt              # Build configuration
-├── 📄 build.bat                   # One-click build script (MSVC)
-├── 📄 config.txt                  # User configuration (API key, settings)
-├── 📄 README.md                   # Project overview & quick start
-│
-├── 📁 docs/                       # Documentation
-│   ├── 📄 IMPLEMENTATION.md       # Implementation guide (STT pipeline, APIs)
-│   └── 📄 ARCHITECTURE.md         # This file (code structure)
-│
-├── 📁 src/                        # Source code (all .cpp and .h files)
-│   ├── 📄 main.cpp                # WinMain entry point + message loop
-│   │
-│   ├── 📄 app.h                   # App class declaration
-│   ├── 📄 app.cpp                 # App class implementation
-│   │
-│   ├── 📄 ui.h                    # UI class declaration
-│   ├── 📄 ui.cpp                  # UI class implementation
-│   │
-│   ├── 📄 recorder.h              # Recorder class declaration
-│   ├── 📄 recorder.cpp            # Recorder class implementation
-│   │
-│   ├── 📄 transcriber.h           # Transcriber class declaration
-│   ├── 📄 transcriber.cpp         # Transcriber class implementation
-│   │
-│   ├── 📄 paster.h                # Paster class declaration
-│   ├── 📄 paster.cpp              # Paster class implementation
-│   │
-│   ├── 📄 config.h                # Config class declaration
-│   ├── 📄 config.cpp              # Config class implementation
-│   │
-│   └── 📄 wav_utils.h             # WAV encoder (header-only utility)
-│
-├── 📁 include/                    # Third-party header-only libraries
-│   ├── 📄 miniaudio.h             # Audio I/O library (~1MB, compile-time only)
-│   └── 📄 json.hpp                # JSON parser library (~800KB, compile-time only)
-│
-└── 📁 resources/                  # Windows resources
-    ├── 📄 app.rc                  # Resource script (icon, manifest)
-    ├── 📄 app.manifest            # DPI-awareness manifest
-    └── 📄 icon.ico                # Application icon
+repo/
+├── CMakeLists.txt                  # Windows C++ build configuration
+├── README.md                       # Project overview and build instructions
+├── build.bat                       # One-click application build
+├── build_installer.bat             # Builds the Windows installer
+├── installer/
+│   └── BanglaVoiceTyping.iss       # Inno Setup installer definition
+├── docs/                           # Architecture and implementation notes
+├── fonts/                          # Embedded Bangla and Latin fonts
+├── include/                        # Header-only third-party libraries
+├── resources/                      # Icon, manifest and Windows resource script
+└── src/
+    ├── main.cpp                    # WinMain and global hotkey message loop
+    ├── app.cpp / app.h             # Application workflow and state
+    ├── ui.cpp / ui.h               # Floating Win32/GDI+ interface
+    ├── recorder.cpp / recorder.h   # Microphone capture using miniaudio
+    ├── transcriber.cpp / transcriber.h # Speech service clients
+    ├── paster.cpp / paster.h       # Clipboard and automatic paste
+    ├── config.cpp / config.h       # Preferences and Credential Manager access
+    ├── notification_sound.cpp / .h # Completion cue presets and playback
+    ├── indicator.cpp / indicator.h # Recording-state overlay
+    ├── updater.cpp / updater.h     # GitHub release updater
+    └── wav_utils.h                 # WAV encoder (header-only utility)
 ```
 
 ### Directory Responsibilities
 
 | Directory | Purpose | Rule |
 |-----------|---------|------|
-| `src/` | All application source code | Every `.cpp` has a matching `.h` (except `main.cpp` and header-only utils) |
-| `include/` | Third-party header-only libraries | Never modify these files — treat as read-only |
-| `resources/` | Windows resource files | Icons, manifests, version info |
-| `docs/` | Project documentation | Markdown files only |
+| `src/` | Application source code | Keep platform-specific Windows code isolated as the app evolves toward macOS support |
+| `include/` | Third-party header-only libraries | Treat bundled dependencies as read-only |
+| `resources/` | Windows resources | Icons, manifest, version information and embedded fonts |
+| `installer/` | Windows installer definition | Installer includes the built executable, never API keys |
+| `docs/` | Project documentation | Keep implementation and platform notes current |
 
 ---
 
