@@ -272,11 +272,11 @@ RECT UI::GetMinimizeButtonRect() const {
 }
 
 RECT UI::GetLangButtonRect() const {
-    return { WINDOW_WIDTH - 130, 16, WINDOW_WIDTH - 80, 40 };
+    return { WINDOW_WIDTH - 130, 16, WINDOW_WIDTH - 76, 40 };
 }
 
 RECT UI::GetSettingsButtonRect() const {
-    return { WINDOW_WIDTH - 165, 16, WINDOW_WIDTH - 135, 40 };
+    return { WINDOW_WIDTH - 166, 16, WINDOW_WIDTH - 136, 40 };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -344,12 +344,15 @@ void UI::OnPaint(HDC hdc) {
         Gdiplus::FontFamily bnFam(L"Hind Siliguri");
         Gdiplus::Font bnFont(&bnFam, 13.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
         Gdiplus::SolidBrush bnBrush(Gdiplus::Color(255, 30, 70, 180));
-        Gdiplus::PointF bnPt(52.0f, 16.0f);
-        graphics.DrawString(L"\x09AC\x09BE\x0982\x09B2\x09BE", -1, &bnFont, bnPt, &bnBrush);
+        Gdiplus::StringFormat brandFormat;
+        brandFormat.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+        graphics.DrawString(L"\x09AC\x09BE\x0982\x09B2\x09BE", -1, &bnFont,
+                            Gdiplus::RectF(52.0f, 10.0f, 52.0f, 36.0f), &brandFormat, &bnBrush);
 
         Gdiplus::FontFamily enFam(L"Inter");
         Gdiplus::Font enFont(&enFam, 13.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
-        graphics.DrawString(L"Voice", -1, &enFont, Gdiplus::PointF(105.0f, 16.0f), &bnBrush);
+        graphics.DrawString(L"Voice", -1, &enFont,
+                            Gdiplus::RectF(105.0f, 10.0f, 58.0f, 36.0f), &brandFormat, &bnBrush);
     }
 
     // ── 2.5. Settings gear ──────────────────────────────────────────────
@@ -596,6 +599,7 @@ void UI::OnPaint(HDC hdc) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+
 
 //  WndProc — static
 // ═══════════════════════════════════════════════════════════════════════════════

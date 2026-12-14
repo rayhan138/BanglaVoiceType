@@ -289,32 +289,7 @@ void App::ShowWelcomeWindow() {
 // ─── Settings Window WndProc ─────────────────────────────────────────────
 LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
-    case WM_SETCURSOR: {
-        POINT pt;
-        GetCursorPos(&pt);
-        ScreenToClient(hwnd, &pt);
-        if (pt.x >= 390 && pt.x <= 464 && pt.y >= 168 && pt.y <= 190) {
-            SetCursor(LoadCursorW(nullptr, IDC_HAND));
-            return TRUE;
-        }
-        break;
-    }
-    case WM_LBUTTONDOWN: {
-        int x = LOWORD(lParam);
-        int y = HIWORD(lParam);
-        if (x >= 390 && x <= 464 && y >= 168 && y <= 190) {
-            int ret = MessageBoxW(hwnd,
-                L"Create a Gemini key in Google AI Studio, then paste it into the Bangla key field.\n\n"
-                L"Open Google AI Studio now?",
-                L"Get a Gemini key",
-                MB_YESNO | MB_ICONINFORMATION | MB_DEFBUTTON1);
-            if (ret == IDYES) {
-                ShellExecuteW(nullptr, L"open", L"https://aistudio.google.com/app/apikey", nullptr, nullptr, SW_SHOWNORMAL);
-            }
-            return 0;
-        }
-        break;
-    }
+
     case WM_CTLCOLORSTATIC: {
         HDC hdcStatic = (HDC)wParam;
         SetTextColor(hdcStatic, RGB(26, 32, 44));
@@ -331,6 +306,55 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
     }
     case WM_DRAWITEM: {
         DRAWITEMSTRUCT* dis = reinterpret_cast<DRAWITEMSTRUCT*>(lParam);
+        if (dis->CtlID == 109 || dis->CtlID == 110) { // Provider-specific API key links
+            const int width = dis->rcItem.right - dis->rcItem.left;
+            const int height = dis->rcItem.bottom - dis->rcItem.top;
+            const bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+            const bool focused = (dis->itemState & ODS_FOCUS) != 0;
+            const bool hovered = (dis->itemState & ODS_HOTLIGHT) != 0;
+
+            Gdiplus::Graphics graphics(dis->hDC);
+            graphics.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
+            graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+
+            const int radius = height / 2;
+            Gdiplus::GraphicsPath path;
+            path.AddArc(0, 0, radius * 2, radius * 2, 180, 90);
+            path.AddArc(width - radius * 2, 0, radius * 2, radius * 2, 270, 90);
+            path.AddArc(width - radius * 2, height - radius * 2,
+                        radius * 2, radius * 2, 0, 90);
+            path.AddArc(0, height - radius * 2, radius * 2, radius * 2, 90, 90);
+            path.CloseFigure();
+
+            const Gdiplus::Color fillColor = pressed
+                ? Gdiplus::Color(255, 221, 233, 250)
+                : (hovered ? Gdiplus::Color(255, 231, 239, 252)
+                           : Gdiplus::Color(255, 242, 246, 252));
+            Gdiplus::SolidBrush fill(fillColor);
+            Gdiplus::Pen border(Gdiplus::Color(255, 198, 213, 235), 1.0f);
+            graphics.FillPath(&fill, &path);
+            graphics.DrawPath(&border, &path);
+
+            if (focused) {
+                Gdiplus::Pen focus(Gdiplus::Color(255, 47, 99, 190), 1.8f);
+                graphics.DrawPath(&focus, &path);
+            }
+
+            Gdiplus::FontFamily family(L"Inter");
+            Gdiplus::Font font(&family, 9.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
+            Gdiplus::SolidBrush text(Gdiplus::Color(255, 35, 75, 137));
+            Gdiplus::StringFormat format;
+            format.SetAlignment(Gdiplus::StringAlignmentCenter);
+            format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+            const wchar_t* label = dis->CtlID == 109
+                ? L"Get Groq API key"
+                : L"Get Gemini API key";
+            graphics.DrawString(label, -1, &font,
+                Gdiplus::RectF(0.0f, 0.0f, static_cast<Gdiplus::REAL>(width),
+                               static_cast<Gdiplus::REAL>(height)),
+                &format, &text);
+            return TRUE;
+        }
         if (dis->CtlID == 103 || dis->CtlID == 105 || dis->CtlID == 106) { // Preference toggles
             bool isChecked = (GetWindowLongPtrW(dis->hwndItem, GWLP_USERDATA) != 0);
             HDC hdc = dis->hDC;
@@ -473,6 +497,13 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         break;
     }
     case WM_COMMAND: {
+        if (LOWORD(wParam) == 109 || LOWORD(wParam) == 110) {
+            const wchar_t* keyUrl = LOWORD(wParam) == 109
+                ? L"https://console.groq.com/keys"
+                : L"https://aistudio.google.com/app/apikey";
+            ShellExecuteW(nullptr, L"open", keyUrl, nullptr, nullptr, SW_SHOWNORMAL);
+            return 0;
+        }
         if (LOWORD(wParam) == 103 || LOWORD(wParam) == 105 || LOWORD(wParam) == 106) { // Toggle clicked
             HWND hToggle = (HWND)lParam;
             bool isChecked = (GetWindowLongPtrW(hToggle, GWLP_USERDATA) != 0);
@@ -608,7 +639,7 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
 
         Gdiplus::Font labelFont(&titleFam, 10.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
         Gdiplus::SolidBrush labelBrush(Gdiplus::Color(255, 30, 40, 60));
-        graphics.DrawString(L"English dictation (Groq key)", -1, &labelFont,
+        graphics.DrawString(L"English recognition · Groq API key", -1, &labelFont,
                             Gdiplus::PointF(55.0f, 80.0f), &labelBrush);
 
         // Input field border (rounded rect)
@@ -630,32 +661,8 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         Gdiplus::Font bnIcon(&bnFam, 11.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
         graphics.DrawString(L"\x0985", -1, &bnIcon, Gdiplus::RectF(20.0f, 165.0f, 28.0f, 28.0f), &cfmt, &greenClr); // Bengali letter
 
-        graphics.DrawString(L"Bangla dictation (Gemini key)", -1, &labelFont,
+        graphics.DrawString(L"Bangla recognition · Gemini API key", -1, &labelFont,
                             Gdiplus::PointF(55.0f, 170.0f), &labelBrush);
-
-        // Draw "GET KEY" capsule badge (ultimate attention grabber!)
-        int bX = rc.right - 92, bY = 168, bW = 68, bH = 20;
-        int bR = bH / 2;
-        Gdiplus::GraphicsPath badgePath;
-        badgePath.AddArc(bX, bY, bR * 2, bR * 2, 180, 90);
-        badgePath.AddArc(bX + bW - bR * 2, bY, bR * 2, bR * 2, 270, 90);
-        badgePath.AddArc(bX + bW - bR * 2, bY + bH - bR * 2, bR * 2, bR * 2, 0, 90);
-        badgePath.AddArc(bX, bY + bH - bR * 2, bR * 2, bR * 2, 90, 90);
-        badgePath.CloseFigure();
-
-        Gdiplus::SolidBrush badgeBg(Gdiplus::Color(255, 60, 105, 190));
-        graphics.FillPath(&badgeBg, &badgePath);
-
-        Gdiplus::FontFamily helpFam(L"Inter");
-        Gdiplus::Font helpFont(&helpFam, 8.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
-        Gdiplus::SolidBrush whiteBrush(Gdiplus::Color(255, 255, 255, 255));
-        Gdiplus::StringFormat helpFmt;
-        helpFmt.SetAlignment(Gdiplus::StringAlignmentCenter);
-        helpFmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-        graphics.DrawString(L"Get key", -1, &helpFont,
-            Gdiplus::RectF(static_cast<Gdiplus::REAL>(bX), static_cast<Gdiplus::REAL>(bY),
-                           static_cast<Gdiplus::REAL>(bW), static_cast<Gdiplus::REAL>(bH)),
-            &helpFmt, &whiteBrush);
 
         // Input field border 2
         Gdiplus::GraphicsPath fieldPath2;
@@ -678,7 +685,7 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
 
         Gdiplus::Font subFont(&titleFam, 9.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
         Gdiplus::SolidBrush subBrush(Gdiplus::Color(255, 88, 103, 126));
-        graphics.DrawString(L"Off uses Google speech. API keys stay secure.", -1, &subFont,
+        graphics.DrawString(L"Off uses Google for Bangla. Keys stay secure.", -1, &subFont,
                             Gdiplus::PointF(55.0f, 269.0f), &subBrush);
 
         // ── Section 4: Run on Startup ──
@@ -859,15 +866,25 @@ void App::ShowSettingsWindow() {
                                OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                DEFAULT_PITCH | FF_DONTCARE, L"Inter");
 
-    // Groq Edit (positioned inside the rounded border we draw)
+    RECT clientArea = {};
+    GetClientRect(hwnd, &clientArea);
+    constexpr int keyButtonWidth = 130;
+    constexpr int keyButtonRightInset = 24;
+    const int keyLinkX = clientArea.right - keyButtonRightInset - keyButtonWidth;
+
     HWND hGroq = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", Utf8ToWideStr(m_config->GetGroqApiKey()).c_str(),
                                  WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | ES_PASSWORD,
                                  28, 117, winW - 85, 28, hwnd, (HMENU)101, m_hInstance, nullptr);
-    
-    // Gemini Edit
+    CreateWindowExW(0, L"BUTTON", L"Get Groq API key",
+                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                    keyLinkX, 76, keyButtonWidth, 24, hwnd, (HMENU)109, m_hInstance, nullptr);
+
     HWND hGemini = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", Utf8ToWideStr(m_config->GetGeminiApiKey()).c_str(),
                                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | ES_PASSWORD,
                                    28, 207, winW - 85, 28, hwnd, (HMENU)102, m_hInstance, nullptr);
+    CreateWindowExW(0, L"BUTTON", L"Get Gemini API key",
+                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                    keyLinkX, 166, keyButtonWidth, 24, hwnd, (HMENU)110, m_hInstance, nullptr);
 
     // Gemini API Enable Toggle
     HWND hGeminiToggle = CreateWindowExW(0, L"BUTTON", L"",
