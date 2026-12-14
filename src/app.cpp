@@ -4,6 +4,7 @@
 #include "app.h"
 #include <chrono>
 #include <vector>
+#include <commctrl.h>
 #include <gdiplus.h>
 #include <dwmapi.h>
 
@@ -69,75 +70,87 @@ static void SetAutoStart(bool enable) {
 // ─── Welcome Window WndProc ──────────────────────────────────────────────
 LRESULT CALLBACK WelcomeWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
-
     case WM_DRAWITEM: {
         DRAWITEMSTRUCT* dis = reinterpret_cast<DRAWITEMSTRUCT*>(lParam);
-        if (dis->CtlID == 202 || dis->CtlID == 204) {
-            HDC hdc = dis->hDC;
-            RECT rc = dis->rcItem;
-            const int w = rc.right - rc.left;
-            const int h = rc.bottom - rc.top;
+        if (dis->CtlID == 202 || dis->CtlID == 204 || dis->CtlID == 205 || dis->CtlID == 206) {
+            const int width = dis->rcItem.right - dis->rcItem.left;
+            const int height = dis->rcItem.bottom - dis->rcItem.top;
             const bool primary = dis->CtlID == 204;
             const bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+            const bool hovered = (dis->itemState & ODS_HOTLIGHT) != 0;
+            const bool focused = (dis->itemState & ODS_FOCUS) != 0;
 
-            Gdiplus::Graphics graphics(hdc);
+            Gdiplus::Graphics graphics(dis->hDC);
             graphics.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
             graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
 
-            const int radius = h / 2;
+            const int radius = height / 2;
             Gdiplus::GraphicsPath path;
             path.AddArc(0, 0, radius * 2, radius * 2, 180, 90);
-            path.AddArc(w - radius * 2, 0, radius * 2, radius * 2, 270, 90);
-            path.AddArc(w - radius * 2, h - radius * 2, radius * 2, radius * 2, 0, 90);
-            path.AddArc(0, h - radius * 2, radius * 2, radius * 2, 90, 90);
+            path.AddArc(width - radius * 2, 0, radius * 2, radius * 2, 270, 90);
+            path.AddArc(width - radius * 2, height - radius * 2, radius * 2, radius * 2, 0, 90);
+            path.AddArc(0, height - radius * 2, radius * 2, radius * 2, 90, 90);
             path.CloseFigure();
 
             const Gdiplus::Color fillColor = primary
                 ? Gdiplus::Color(255, pressed ? 38 : 49, pressed ? 84 : 100, pressed ? 184 : 206)
-                : Gdiplus::Color(255, 245, 247, 251);
+                : Gdiplus::Color(255, pressed ? 231 : (hovered ? 238 : 246),
+                                      pressed ? 239 : (hovered ? 243 : 250), 255);
             Gdiplus::SolidBrush fill(fillColor);
+            Gdiplus::Pen border(primary
+                ? Gdiplus::Color(255, 49, 100, 206)
+                : Gdiplus::Color(255, 213, 222, 236), 1.0f);
             graphics.FillPath(&fill, &path);
-            if (!primary) {
-                Gdiplus::Pen border(Gdiplus::Color(255, 220, 226, 236), 1.0f);
-                graphics.DrawPath(&border, &path);
+            graphics.DrawPath(&border, &path);
+
+            if (focused) {
+                Gdiplus::Pen focus(Gdiplus::Color(255, 47, 99, 190), 1.8f);
+                graphics.DrawPath(&focus, &path);
             }
 
             Gdiplus::FontFamily textFamily(L"Inter");
-            Gdiplus::Font textFont(&textFamily, 10.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
+            const bool providerLink = dis->CtlID == 205 || dis->CtlID == 206;
+            Gdiplus::Font textFont(&textFamily, providerLink ? 8.5f : 10.0f,
+                                   Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
             Gdiplus::SolidBrush text(primary
                 ? Gdiplus::Color(255, 255, 255, 255)
-                : Gdiplus::Color(255, 54, 69, 92));
+                : Gdiplus::Color(255, 45, 78, 128));
             Gdiplus::StringFormat format;
             format.SetAlignment(Gdiplus::StringAlignmentCenter);
             format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-            const wchar_t* label = primary ? L"Continue" : L"Open Settings";
+            const wchar_t* label = dis->CtlID == 202 ? L"Open Settings"
+                : (dis->CtlID == 204 ? L"Continue"
+                    : (dis->CtlID == 205 ? L"Get Groq API key" : L"Open Google AI Studio"));
             graphics.DrawString(label, -1, &textFont,
-                Gdiplus::RectF(0.0f, 0.0f, static_cast<Gdiplus::REAL>(w), static_cast<Gdiplus::REAL>(h)),
-                &format, &text);
+                Gdiplus::RectF(0.0f, 0.0f, static_cast<Gdiplus::REAL>(width),
+                               static_cast<Gdiplus::REAL>(height)), &format, &text);
             return TRUE;
         }
         break;
     }
     case WM_SETCURSOR: {
-        HWND hCtrl = (HWND)wParam;
-        if (GetDlgCtrlID(hCtrl) == 202 || GetDlgCtrlID(hCtrl) == 204) {
+        HWND control = reinterpret_cast<HWND>(wParam);
+        const int id = GetDlgCtrlID(control);
+        if (id == 202 || id == 204 || id == 205 || id == 206) {
             SetCursor(LoadCursorW(nullptr, IDC_HAND));
             return TRUE;
         }
         break;
     }
     case WM_COMMAND: {
-        if (LOWORD(wParam) == 202) { // Open Settings
-            App* app = reinterpret_cast<App*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-            if (app) app->MarkWelcomeShown();
-            DestroyWindow(hwnd);
-            if (app) app->ShowSettingsWindow();
+        const int id = LOWORD(wParam);
+        if (id == 205 || id == 206) {
+            const wchar_t* url = id == 205
+                ? L"https://console.groq.com/keys"
+                : L"https://aistudio.google.com/app/apikey";
+            ShellExecuteW(nullptr, L"open", url, nullptr, nullptr, SW_SHOWNORMAL);
             return 0;
         }
-        if (LOWORD(wParam) == 204) { // Continue to the app
+        if (id == 202 || id == 204) {
             App* app = reinterpret_cast<App*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
             if (app) app->MarkWelcomeShown();
             DestroyWindow(hwnd);
+            if (app && id == 202) app->ShowSettingsWindow();
             return 0;
         }
         break;
@@ -145,34 +158,18 @@ LRESULT CALLBACK WelcomeWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC hdc = BeginPaint(hwnd, &ps);
-        RECT rc;
+        RECT rc = {};
         GetClientRect(hwnd, &rc);
-        
+
         HDC memDC = CreateCompatibleDC(hdc);
         HBITMAP memBmp = CreateCompatibleBitmap(hdc, rc.right, rc.bottom);
-        HBITMAP oldBmp = (HBITMAP)SelectObject(memDC, memBmp);
+        HBITMAP oldBmp = static_cast<HBITMAP>(SelectObject(memDC, memBmp));
 
         Gdiplus::Graphics graphics(memDC);
         graphics.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
         graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
-
         Gdiplus::SolidBrush background(Gdiplus::Color(255, 243, 246, 251));
         graphics.FillRectangle(&background, 0, 0, static_cast<INT>(rc.right), static_cast<INT>(rc.bottom));
-
-        auto drawCard = [&graphics](int x, int y, int width, int height, Gdiplus::Color fillColor) {
-            constexpr int radius = 12;
-            Gdiplus::GraphicsPath path;
-            path.AddArc(x, y, radius * 2, radius * 2, 180, 90);
-            path.AddArc(x + width - radius * 2, y, radius * 2, radius * 2, 270, 90);
-            path.AddArc(x + width - radius * 2, y + height - radius * 2,
-                        radius * 2, radius * 2, 0, 90);
-            path.AddArc(x, y + height - radius * 2, radius * 2, radius * 2, 90, 90);
-            path.CloseFigure();
-            Gdiplus::SolidBrush fill(fillColor);
-            Gdiplus::Pen border(Gdiplus::Color(255, 229, 234, 243), 1.0f);
-            graphics.FillPath(&fill, &path);
-            graphics.DrawPath(&border, &path);
-        };
 
         Gdiplus::GraphicsPath panelPath;
         constexpr int panelRadius = 16;
@@ -192,37 +189,59 @@ LRESULT CALLBACK WelcomeWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         graphics.FillPath(&panelFill, &panelPath);
         graphics.DrawPath(&panelBorder, &panelPath);
 
+        auto drawCard = [&graphics](int x, int y, int width, int height) {
+            constexpr int radius = 12;
+            Gdiplus::GraphicsPath path;
+            path.AddArc(x, y, radius * 2, radius * 2, 180, 90);
+            path.AddArc(x + width - radius * 2, y, radius * 2, radius * 2, 270, 90);
+            path.AddArc(x + width - radius * 2, y + height - radius * 2,
+                        radius * 2, radius * 2, 0, 90);
+            path.AddArc(x, y + height - radius * 2, radius * 2, radius * 2, 90, 90);
+            path.CloseFigure();
+            Gdiplus::SolidBrush fill(Gdiplus::Color(255, 248, 250, 254));
+            Gdiplus::Pen border(Gdiplus::Color(255, 229, 234, 243), 1.0f);
+            graphics.FillPath(&fill, &path);
+            graphics.DrawPath(&border, &path);
+        };
+
         Gdiplus::FontFamily textFamily(L"Inter");
         Gdiplus::Font titleFont(&textFamily, 17.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
         Gdiplus::Font subtitleFont(&textFamily, 9.5f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
         Gdiplus::Font sectionFont(&textFamily, 10.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
         Gdiplus::Font bodyFont(&textFamily, 9.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
+        Gdiplus::Font hintFont(&textFamily, 8.5f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
         Gdiplus::SolidBrush titleBrush(Gdiplus::Color(255, 27, 39, 62));
         Gdiplus::SolidBrush bodyBrush(Gdiplus::Color(255, 82, 96, 119));
         Gdiplus::SolidBrush accentBrush(Gdiplus::Color(255, 47, 99, 190));
+        Gdiplus::StringFormat bodyFormat;
 
         graphics.DrawString(L"Start with Bangla voice typing", -1, &titleFont,
-                            Gdiplus::PointF(32.0f, 34.0f), &titleBrush);
-        graphics.DrawString(L"No API key is needed to get started.", -1, &subtitleFont,
-                            Gdiplus::PointF(33.0f, 64.0f), &bodyBrush);
+                            Gdiplus::PointF(32.0f, 28.0f), &titleBrush);
+        graphics.DrawString(L"Bangla works without a key. Groq enables English; Gemini is optional.",
+                            -1, &subtitleFont, Gdiplus::PointF(33.0f, 57.0f), &bodyBrush);
 
-        drawCard(30, 100, rc.right - 60, 70, Gdiplus::Color(255, 247, 249, 253));
-        graphics.DrawString(L"Bangla dictation", -1, &sectionFont,
-                            Gdiplus::PointF(48.0f, 112.0f), &titleBrush);
-        graphics.DrawString(L"Press Alt+X to record. Alt+Z switches language.", -1, &bodyFont,
-                            Gdiplus::PointF(48.0f, 139.0f), &bodyBrush);
+        const int cardWidth = rc.right - 60;
+        drawCard(30, 86, cardWidth, 128);
+        graphics.DrawString(L"BANGLA  ·  GOOGLE SPEECH", -1, &sectionFont,
+                            Gdiplus::PointF(46.0f, 100.0f), &titleBrush);
+        graphics.DrawString(L"Google speech works without a key. For optional Gemini transcription, create a key in Google AI Studio.",
+            -1, &bodyFont, Gdiplus::RectF(46.0f, 126.0f,
+            static_cast<Gdiplus::REAL>(rc.right - 238), 46.0f), &bodyFormat, &bodyBrush);
 
-        drawCard(30, 182, rc.right - 60, 70, Gdiplus::Color(255, 247, 249, 253));
-        graphics.DrawString(L"English dictation is optional", -1, &sectionFont,
-                            Gdiplus::PointF(48.0f, 194.0f), &titleBrush);
-        graphics.DrawString(L"Add a Groq API key in Settings whenever you need it.", -1, &bodyFont,
-                            Gdiplus::PointF(48.0f, 221.0f), &bodyBrush);
+        drawCard(30, 228, cardWidth, 128);
+        graphics.DrawString(L"ENGLISH  ·  GROQ API KEY", -1, &sectionFont,
+                            Gdiplus::PointF(46.0f, 242.0f), &titleBrush);
+        graphics.DrawString(L"1. Select Get Groq API Key and sign in.\n"
+                            L"2. Create an API key and copy it.\n"
+                            L"3. Paste it in Settings to enable English.",
+            -1, &bodyFont, Gdiplus::RectF(46.0f, 268.0f,
+            static_cast<Gdiplus::REAL>(rc.right - 238), 58.0f), &bodyFormat, &bodyBrush);
 
-        Gdiplus::Font hintFont(&textFamily, 8.5f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
         Gdiplus::StringFormat hintFormat;
         hintFormat.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
-        graphics.DrawString(L"You can change languages any time with Alt+Z.", -1, &hintFont,
-                            Gdiplus::RectF(32.0f, 258.0f, static_cast<Gdiplus::REAL>(rc.right - 64), 22.0f),
+        graphics.DrawString(L"Create keys on the provider websites, then paste them in Settings.", -1,
+                            &hintFont, Gdiplus::RectF(32.0f, 367.0f,
+                            static_cast<Gdiplus::REAL>(rc.right - 64), 22.0f),
                             &hintFormat, &accentBrush);
 
         BitBlt(hdc, 0, 0, rc.right, rc.bottom, memDC, 0, 0, SRCCOPY);
@@ -254,8 +273,8 @@ void App::ShowWelcomeWindow() {
 
     RegisterClassW(&wc);
 
-    constexpr int winW = 560;
-    constexpr int winH = 390;
+    constexpr int winW = 580;
+    constexpr int winH = 500;
     const int screenW = GetSystemMetrics(SM_CXSCREEN);
     const int screenH = GetSystemMetrics(SM_CYSCREEN);
 
@@ -275,14 +294,29 @@ void App::ShowWelcomeWindow() {
     constexpr int margin = 26;
     constexpr int gap = 12;
     const int buttonWidth = (client.right - margin * 2 - gap) / 2;
-    const int buttonY = client.bottom - 66;
-    CreateWindowExW(0, L"BUTTON", L"",
-                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
-                    margin, buttonY, buttonWidth, 40, hwnd, (HMENU)202, m_hInstance, nullptr);
-    CreateWindowExW(0, L"BUTTON", L"",
-                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
-                    margin + buttonWidth + gap, buttonY, buttonWidth, 40,
-                    hwnd, (HMENU)204, m_hInstance, nullptr);
+    const int buttonY = 398;
+    const int linkX = client.right - 180;
+    const HFONT controlFont = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+
+    HWND groqLink = CreateWindowExW(0, L"BUTTON", L"Get Groq API key",
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_NOTIFY,
+        linkX, 300, 134, 34, hwnd, reinterpret_cast<HMENU>(205), m_hInstance, nullptr);
+    HWND geminiLink = CreateWindowExW(0, L"BUTTON", L"Open Google AI Studio",
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_NOTIFY,
+        linkX, 158, 134, 34, hwnd, reinterpret_cast<HMENU>(206), m_hInstance, nullptr);
+    HWND settingsButton = CreateWindowExW(0, L"BUTTON", L"Open Settings",
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_NOTIFY,
+        margin, buttonY, buttonWidth, 40, hwnd, reinterpret_cast<HMENU>(202), m_hInstance, nullptr);
+    HWND continueButton = CreateWindowExW(0, L"BUTTON", L"Continue",
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_NOTIFY,
+        margin + buttonWidth + gap, buttonY, buttonWidth, 40,
+        hwnd, reinterpret_cast<HMENU>(204), m_hInstance, nullptr);
+
+    SendMessageW(groqLink, WM_SETFONT, reinterpret_cast<WPARAM>(controlFont), TRUE);
+    SendMessageW(geminiLink, WM_SETFONT, reinterpret_cast<WPARAM>(controlFont), TRUE);
+    SendMessageW(settingsButton, WM_SETFONT, reinterpret_cast<WPARAM>(controlFont), TRUE);
+    SendMessageW(continueButton, WM_SETFONT, reinterpret_cast<WPARAM>(controlFont), TRUE);
+    SetFocus(settingsButton);
 }
 
 
@@ -508,13 +542,15 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             HWND hToggle = (HWND)lParam;
             bool isChecked = (GetWindowLongPtrW(hToggle, GWLP_USERDATA) != 0);
             SetWindowLongPtrW(hToggle, GWLP_USERDATA, !isChecked);
+            if (LOWORD(wParam) == 106) {
+                SetWindowTextW(hToggle, isChecked ? L"Off" : L"On");
+            }
             InvalidateRect(hToggle, nullptr, FALSE);
+            InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         }
         if (LOWORD(wParam) == 108) { // Preview completion sound
-            HWND hPreset = GetDlgItem(hwnd, 107);
-            int preset = static_cast<int>(SendMessageW(hPreset, CB_GETCURSEL, 0, 0));
-            NotificationSound::Play(preset);
+            NotificationSound::Play(NotificationSound::UI_SOUND);
             return 0;
         }
         if (LOWORD(wParam) == 104) { // Update button
@@ -539,7 +575,6 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             HWND hStartup = GetDlgItem(hwnd, 103);
             HWND hGeminiToggle = GetDlgItem(hwnd, 105);
             HWND hSoundToggle = GetDlgItem(hwnd, 106);
-            HWND hSoundPreset = GetDlgItem(hwnd, 107);
             wchar_t bufGroq[512] = {0};
             wchar_t bufGemini[512] = {0};
             GetWindowTextW(hGroq, bufGroq, 512);
@@ -550,8 +585,7 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
 
             bool geminiEnabled = (GetWindowLongPtrW(hGeminiToggle, GWLP_USERDATA) != 0);
             bool soundEnabled = (GetWindowLongPtrW(hSoundToggle, GWLP_USERDATA) != 0);
-            int soundPreset = static_cast<int>(SendMessageW(hSoundPreset, CB_GETCURSEL, 0, 0));
-            if (soundPreset == CB_ERR) soundPreset = 0;
+            const int soundPreset = NotificationSound::UI_SOUND;
             
             App* app = reinterpret_cast<App*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
             if (app) {
@@ -613,7 +647,8 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         Gdiplus::FontFamily titleFam(L"Inter");
         Gdiplus::Font titleFont(&titleFam, 16.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
         Gdiplus::SolidBrush titleBrush(Gdiplus::Color(255, 20, 30, 50));
-        graphics.DrawString(L"Settings", -1, &titleFont, Gdiplus::PointF(60.0f, 18.0f), &titleBrush);
+        graphics.DrawString(L"Settings", -1, &titleFont,
+                            Gdiplus::PointF(60.0f, 18.0f), &titleBrush);
         Gdiplus::Font subtitleFont(&titleFam, 8.5f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
         Gdiplus::SolidBrush subtitleBrush(Gdiplus::Color(255, 86, 101, 124));
         graphics.DrawString(L"Voice typing preferences", -1, &subtitleFont,
@@ -685,7 +720,7 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
 
         Gdiplus::Font subFont(&titleFam, 9.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
         Gdiplus::SolidBrush subBrush(Gdiplus::Color(255, 88, 103, 126));
-        graphics.DrawString(L"Off uses Google for Bangla. Keys stay secure.", -1, &subFont,
+        graphics.DrawString(L"Gemini needs a key. With it off, Google handles Bangla.", -1, &subFont,
                             Gdiplus::PointF(55.0f, 269.0f), &subBrush);
 
         // ── Section 4: Run on Startup ──
@@ -708,9 +743,12 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             Gdiplus::RectF(20.0f, 355.0f, 28.0f, 28.0f), &cfmt, &soundClr);
         graphics.DrawString(L"Completion sound", -1, &labelFont,
                             Gdiplus::PointF(55.0f, 353.0f), &labelBrush);
-        graphics.DrawString(L"Play a quiet cue when text is delivered.", -1, &subFont,
+        graphics.DrawString(L"Play the selected cue when text is delivered.", -1, &subFont,
                             Gdiplus::PointF(55.0f, 372.0f), &subBrush);
-        graphics.DrawString(L"Choose a sound", -1, &subFont,
+        const bool soundEnabled = GetWindowLongPtrW(GetDlgItem(hwnd, 106), GWLP_USERDATA) != 0;
+        graphics.DrawString(soundEnabled ? L"On" : L"Off", -1, &subFont,
+                            Gdiplus::PointF(static_cast<Gdiplus::REAL>(rc.right - 92), 355.0f), &subBrush);
+        graphics.DrawString(L"Sound", -1, &subFont,
                             Gdiplus::PointF(26.0f, 407.0f), &labelBrush);
 
         // Divider above the secondary actions.
@@ -794,6 +832,13 @@ void App::OnRecordButtonClick() {
 
 void App::ToggleLanguage() {
     if (m_langMode == LanguageMode::BANGLA) {
+        if (!m_config || !m_config->HasGroqApiKey()) {
+            const int result = MessageBoxW(m_ui ? m_ui->GetHandle() : nullptr,
+                L"English dictation needs a Groq API key. Bangla works without one.\n\nWould you like to open Settings?",
+                L"Groq API key needed", MB_YESNO | MB_ICONINFORMATION);
+            if (result == IDYES) ShowSettingsWindow();
+            return;
+        }
         m_langMode = LanguageMode::ENGLISH;
     } else {
         m_langMode = LanguageMode::BANGLA;
@@ -815,6 +860,7 @@ void App::MarkWelcomeShown() {
     m_config->SetWelcomeShown(true);
     m_config->Save();
 }
+
 
 void App::UpdateApiKeys(const std::string& groq, const std::string& gemini) {
     m_config->SetGroqApiKey(groq);
@@ -854,7 +900,8 @@ void App::ShowSettingsWindow() {
                                 WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                 (screenW - winW) / 2, (screenH - winH) / 2, winW, winH,
                                 m_ui ? m_ui->GetHandle() : nullptr, nullptr, m_hInstance, nullptr);
-    
+    if (!hwnd) return;
+
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
 
     // DWM rounded corners
@@ -900,19 +947,16 @@ void App::ShowSettingsWindow() {
     
     SetWindowLongPtrW(hStartup, GWLP_USERDATA, IsAutoStartEnabled() ? 1 : 0);
 
-    HWND hSoundToggle = CreateWindowExW(0, L"BUTTON", L"",
+    HWND hSoundToggle = CreateWindowExW(0, L"BUTTON",
+                                        m_config->IsCompletionSoundEnabled() ? L"On" : L"Off",
                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
                                         winW - 80, 358, 46, 22, hwnd, (HMENU)106, m_hInstance, nullptr);
     SetWindowLongPtrW(hSoundToggle, GWLP_USERDATA,
                       m_config->IsCompletionSoundEnabled() ? 1 : 0);
 
-    HWND hSoundPreset = CreateWindowExW(0, L"COMBOBOX", L"",
-                                        WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
-                                        26, 427, 270, 140, hwnd, (HMENU)107, m_hInstance, nullptr);
-    SendMessageW(hSoundPreset, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Soft chime"));
-    SendMessageW(hSoundPreset, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Warm double chime"));
-    SendMessageW(hSoundPreset, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Gentle slide"));
-    SendMessageW(hSoundPreset, CB_SETCURSEL, m_config->GetCompletionSound(), 0);
+    HWND hSoundPreset = CreateWindowExW(0, L"STATIC", L"UI sound 4",
+                                        WS_CHILD | WS_VISIBLE,
+                                        26, 427, 270, 30, hwnd, (HMENU)107, m_hInstance, nullptr);
 
     CreateWindowExW(0, L"BUTTON", L"",
                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,

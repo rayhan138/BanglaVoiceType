@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <iterator>
+#include <exception>
 
 #ifndef UNICODE
 #define UNICODE
@@ -24,6 +25,7 @@
 namespace {
 constexpr wchar_t GROQ_CREDENTIAL_TARGET[] = L"BanglaVoiceTyping/GroqApiKey";
 constexpr wchar_t GEMINI_CREDENTIAL_TARGET[] = L"BanglaVoiceTyping/GeminiApiKey";
+constexpr int CURRENT_WELCOME_VERSION = 5;
 
 bool ReadCredential(const wchar_t* target, std::string& value) {
     PCREDENTIALW credential = nullptr;
@@ -206,8 +208,8 @@ void Config::SetCompletionSoundEnabled(bool enabled) {
 }
 
 void Config::SetCompletionSound(int preset) {
-    if (preset >= 0 && preset < 3) {
-        m_completionSound = preset;
+    if (preset == 0) {
+        m_completionSound = 0;
     }
 }
 
@@ -309,6 +311,13 @@ void Config::ParseLine(const std::string& line) {
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         m_welcomeShown = lower == "true" || lower == "1" || lower == "yes";
     }
+    else if (key == "WELCOME_VERSION") {
+        try {
+            m_welcomeVersion = (std::max)(0, std::stoi(value));
+        } catch (const std::exception&) {
+            m_welcomeVersion = 0;
+        }
+    }
     else if (key == "COMPLETION_SOUND_ENABLED") {
         std::string lower = value;
         std::transform(lower.begin(), lower.end(), lower.begin(),
@@ -321,7 +330,7 @@ void Config::ParseLine(const std::string& line) {
     }
     else if (key == "COMPLETION_SOUND") {
         if (value == "0" || value == "1" || value == "2") {
-            m_completionSound = value[0] - '0';
+            m_completionSound = 0;
         }
     }
     // Unrecognized keys are silently ignored for forward-compatibility
@@ -344,11 +353,12 @@ void Config::SetGeminiEnabled(bool enable) {
 }
 
 bool Config::HasSeenWelcome() const {
-    return m_welcomeShown;
+    return m_welcomeVersion >= CURRENT_WELCOME_VERSION;
 }
 
 void Config::SetWelcomeShown(bool shown) {
     m_welcomeShown = shown;
+    m_welcomeVersion = shown ? CURRENT_WELCOME_VERSION : 0;
 }
 
 bool Config::Save() {
@@ -367,6 +377,7 @@ bool Config::Save() {
     out << "STT_ENGINE=" << m_sttEngine << "\n";
     out << "USE_GEMINI_API=" << (m_useGemini ? "true" : "false") << "\n";
     out << "WELCOME_SHOWN=" << (m_welcomeShown ? "true" : "false") << "\n";
+    out << "WELCOME_VERSION=" << m_welcomeVersion << "\n";
     out << "HOTKEY=Alt+X\n";
     out << "AUTO_PASTE=" << (m_autoPaste ? "true" : "false") << "\n";
     out << "COMPLETION_SOUND_ENABLED=" << (m_completionSoundEnabled ? "true" : "false") << "\n";

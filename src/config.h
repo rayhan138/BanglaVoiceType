@@ -104,6 +104,7 @@ private:
     std::string  m_sttEngine  = "auto";
     bool         m_useGemini  = true;
     bool         m_welcomeShown = false;
+    int          m_welcomeVersion = 0;
     bool         m_completionSoundEnabled = true;
     int          m_completionSound = 0;
 

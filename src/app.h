@@ -84,14 +84,15 @@ public:
     /// @brief Toggles between Bangla and English language modes.
     void ToggleLanguage();
 
-    /// @brief Opens the settings window for API keys.
+    /// @brief Opens the settings window for API keys and preferences.
     void ShowSettingsWindow();
 
     /// @brief Opens the welcome/onboarding window for first-time users.
     void ShowWelcomeWindow();
 
-    /// @brief Persists that the first-run welcome has been dismissed.
+    /// @brief Persists that the first-run setup has been completed.
     void MarkWelcomeShown();
+
 
     /// @brief Updates the API keys and saves config.
     void UpdateApiKeys(const std::string& groq, const std::string& gemini);

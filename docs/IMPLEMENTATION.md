@@ -378,13 +378,14 @@ The preferences file uses `KEY=VALUE` entries. Supported values include:
 |-----|---------|
 | `STT_ENGINE` | Default engine preference (`groq`, `google`, `gemini`, or `auto`) |
 | `USE_GEMINI_API` | Use Gemini for Bangla when enabled; otherwise use Google fallback |
-| `WELCOME_SHOWN` | Prevents the optional first-run welcome from appearing again |
+| `WELCOME_SHOWN` | Legacy flag indicating that the first-run welcome was dismissed |
+| `WELCOME_VERSION` | Versioned first-run setup completion marker; version `4` is current |
 | `HOTKEY` | Legacy hotkey preference; current global shortcuts are `Alt+X` and `Alt+Z` |
 | `AUTO_PASTE` | Whether to paste into the active app or only copy to the clipboard |
 | `COMPLETION_SOUND_ENABLED` | Enable or disable the completion cue |
-| `COMPLETION_SOUND` | Cue preset index (`0` to `2`) |
+| `COMPLETION_SOUND` | Cue preset (`0` = UI sound 4; the only available sound) |
 
-A missing preferences file is normal on first launch. The application creates it when settings are saved.
+A missing preferences file is normal on first launch. The application creates it when settings are saved. The UI sound asset is bundled from `resources/sounds` and copied beside the executable for both development builds and the installer.
 
 ---
 
